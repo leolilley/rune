@@ -105,6 +105,8 @@ const EMOJI_FAMILIES: &[&str] = &["Apple Color Emoji"];
 #[cfg(windows)]
 pub(crate) const SYMBOL_FAMILIES: &[&str] = &["Segoe UI Emoji"];
 // DejaVu Sans lacks ⎋ (U+238B), which DejaVu Sans Mono has; `dejavusans` loads both files.
+// Noto Emoji, the monochrome outline face, is found only when the app registers it (the web
+// has no system fonts); it comes after the colour face, so a system that has both keeps colour.
 // Noto Sans stands in where DejaVu isn't installed (Arch and its derivatives ship Noto alone):
 // without one of them, a Latin combining mark Inter lacks (U+0335, U+0322) draws as tofu.
 // Current Noto releases name Symbols 2 with a space ("Noto Sans Symbols 2"), while older packages
@@ -118,6 +120,7 @@ pub(crate) const LINUX_SYMBOL_FAMILIES: &[&str] = &[
     "Noto Sans Symbols",
     "DejaVu Sans Mono",
     "Noto Color Emoji",
+    "Noto Emoji",
 ];
 #[cfg(target_os = "android")]
 pub(crate) const SYMBOL_FAMILIES: &[&str] = &[
@@ -127,6 +130,7 @@ pub(crate) const SYMBOL_FAMILIES: &[&str] = &[
     "Noto Sans Symbols2",
     "Noto Sans Symbols",
     "Noto Color Emoji",
+    "Noto Emoji",
 ];
 #[cfg(not(any(target_vendor = "apple", windows, target_os = "android")))]
 pub(crate) const SYMBOL_FAMILIES: &[&str] = LINUX_SYMBOL_FAMILIES;
