@@ -175,7 +175,7 @@ fn inline_html(spec: &crate::el::TextSpec, a: usize, b: usize) -> String {
         let italic = spec.spans.iter().any(|sp| inside(sp.start, sp.end) && sp.italic) && !spec.style.italic;
         let code = spec.spans.iter().any(|sp| inside(sp.start, sp.end) && sp.mono);
         let struck = strikes.iter().any(|st| inside(st.0, st.1));
-        let link = links.iter().find(|l| inside(l.start, l.end)).map(|l| l.id.as_str()).filter(|id| id.contains("://") || id.starts_with("mailto:"));
+        let link = links.iter().find(|l| inside(l.start, l.end)).map(|l| l.id.as_str()).filter(|id| web_link(id));
         if href != link {
             if href.is_some() { out.push_str("</a>"); }
             if let Some(h) = link { let _ = write!(out, "<a href=\"{}\">", escape(h)); }
@@ -195,4 +195,26 @@ fn inline_html(spec: &crate::el::TextSpec, a: usize, b: usize) -> String {
 
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// A link id the copied HTML may carry as an `href`: a web address or a mail
+/// link, the same set the web mirror allows. Any other scheme, including
+/// `javascript://`, is copied as plain text.
+fn web_link(id: &str) -> bool {
+    id.starts_with("https://") || id.starts_with("http://") || id.starts_with("mailto:")
+}
+
+#[cfg(test)]
+mod web_link_tests {
+    use super::web_link;
+
+    #[test]
+    fn only_web_and_mail_links_become_hrefs() {
+        for allowed in ["https://example.org/a", "http://example.org", "mailto:a@example.org"] {
+            assert!(web_link(allowed), "{allowed}");
+        }
+        for refused in ["javascript://%0aalert(1)", "data://text/html,x", "file:///etc/passwd", "ftp://x", "internal-id"] {
+            assert!(!web_link(refused), "{refused}");
+        }
+    }
 }
