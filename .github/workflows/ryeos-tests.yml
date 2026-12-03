@@ -17,7 +17,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig1-dev libasound2-dev libdbus-1-dev pkg-config
       - run: rustup show active-toolchain || rustup toolchain install
       - run: cargo test -p rune --lib timer_wake
-      - run: cargo test -p rune --lib copy_html
-      - run: cargo test -p rune-text --lib system_fonts
-      - run: rustup target add wasm32-unknown-unknown
-      - run: cargo check -p rune --target wasm32-unknown-unknown --no-default-features --features embedded-fonts,webgl
+      - if: ${{ !cancelled() }}
+        run: cargo test -p rune --lib copy_html
+      - if: ${{ !cancelled() }}
+        run: cargo test -p rune-text --lib system_fonts
+      - if: ${{ !cancelled() }}
+        run: rustup target add wasm32-unknown-unknown
+      - if: ${{ !cancelled() }}
+        run: cargo check -p rune --target wasm32-unknown-unknown --no-default-features --features embedded-fonts,webgl
