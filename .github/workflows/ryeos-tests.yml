@@ -1,0 +1,27 @@
+# Runs the tests for a commit RyeOS pins: push a ci/<name> branch whose only
+# difference from the tested commit is this file.
+name: ryeos tests
+on:
+  push:
+    branches: ['ci/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig1-dev libasound2-dev libdbus-1-dev pkg-config
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo test -p rune --lib timer_wake
+      - if: ${{ !cancelled() }}
+        run: cargo test -p rune --lib copy_html
+      - if: ${{ !cancelled() }}
+        run: cargo test -p rune-text --lib system_fonts
+      - if: ${{ !cancelled() }}
+        run: rustup target add wasm32-unknown-unknown
+      - if: ${{ !cancelled() }}
+        run: cargo check -p rune --target wasm32-unknown-unknown --no-default-features --features embedded-fonts,webgl
