@@ -143,6 +143,8 @@ impl dyn WebApp + '_ {
         self.driver(|rt, app| { rt.covered_wake(app); });
     }
 
+    pub(super) fn woken_frame(&mut self) -> bool { self.driver(|rt, app| rt.woken_frame(app)) }
+
     pub(super) fn poll_hidden(&mut self) -> bool {
         self.driver(|rt, app| rt.poll_hidden(app))
     }

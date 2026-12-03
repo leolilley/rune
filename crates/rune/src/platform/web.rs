@@ -109,7 +109,10 @@ enum Wake {
     HandoverDone(crate::machine::Attempt),
     /// The hand-over `FINISH_LIMIT` timeout fired (`HandoverEvent::Tick`).
     HandoverTimeout(crate::machine::Attempt),
+    /// The host has something of its own to draw or finish.
     App,
+    /// The app's waker: something may have arrived for `poll`.
+    Woken,
     /// A live value published: asks for a frame only while one is still pending.
     Live,
     /// A resize reconfigured the canvas, which clears it: draw now, before the browser paints.
@@ -338,6 +341,17 @@ struct Running {
 }
 
 impl Running {
+    /// Whether nothing but the wake in hand would ask for a frame, as far as the host
+    /// knows: it is shown, settled on one renderer and no compositor is moving.
+    fn rests_between_frames(&self) -> bool {
+        let settled = match &self.draw {
+            Draw::Gpu(side) => !side.renderer.checking_gpu(),
+            Draw::Cpu { .. } => true,
+            Draw::HandingOver { .. } | Draw::ContextLost | Draw::TerminalFailed | Draw::Moving => false,
+        };
+        settled && !self.suspended && !self.app.compositor_animating() && !self.app.compositor_draws_own()
+    }
+
     /// Ends the app: listeners off the page, then the GPU device, which the WebGPU backend
     /// doesn't destroy on drop.
     fn close(self) {
@@ -479,7 +493,7 @@ impl Browser {
         let mut size = winit::dpi::PhysicalSize::new(fixed.0, fixed.1);
         let dark = web_sys::window().and_then(|w| w.match_media("(prefers-color-scheme: dark)").ok().flatten()).is_some_and(|q| q.matches());
         let proxy = self.proxy.clone();
-        let wake = self.app_woken.waker(move || proxy.send_event(Wake::App).is_ok());
+        let wake = self.app_woken.waker(move || proxy.send_event(Wake::Woken).is_ok());
         let live_proxy = self.proxy.clone();
         let live_wake: crate::Waker = Arc::new(move || { live_proxy.send_event(Wake::Live).ok(); });
         let app::StartedWebApp { mut app, menus, shortcuts, fonts: spec_fonts, observability } = pending.start(

@@ -102,6 +102,13 @@ impl<S: 'static> Runtime<S> {
         core.resting_wake(&mut app)
     }
 
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+    #[inline(always)]
+    pub(crate) fn woken_frame(&mut self) -> bool {
+        let (core, mut app) = self.split_mut();
+        core.woken_frame(&mut app)
+    }
+
     #[inline(always)]
     pub(crate) fn resting_wake_frame(&mut self, frame: bool) { self.core_mut().resting_wake_frame(frame); }
 

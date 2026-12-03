@@ -136,7 +136,7 @@ impl ApplicationHandler<Wake> for Browser {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
-        if matches!(event, Wake::App) {
+        if matches!(event, Wake::App | Wake::Woken) {
             self.app_woken.clear();
         }
         match event {
@@ -169,7 +169,7 @@ impl ApplicationHandler<Wake> for Browser {
         if self.shared.quitting.load(Ordering::Acquire) { self.retire_primary_or_end(event_loop); return; }
         if self.lost_device(event_loop) || self.failed_shader(event_loop) { return; }
         if self.terminal.failed() {
-            if matches!(event, Wake::App) {
+            if matches!(event, Wake::App | Wake::Woken) {
                 self.drain_terminal_wake(event_loop);
             }
             return;
@@ -193,7 +193,7 @@ impl ApplicationHandler<Wake> for Browser {
             Wake::HandoverBuilt => { self.on_handover_built(); return; }
             Wake::HandoverDone(attempt) => { self.on_handover_done(attempt); return; }
             Wake::HandoverTimeout(attempt) => { self.on_handover_timeout(attempt); return; }
-            Wake::App => {
+            Wake::App | Wake::Woken => {
                 self.poll_handover_timeout();
                 if let Some(r) = &mut *self.running.borrow_mut()
                     && let Some(side) = r.draw.gpu_mut()
@@ -218,9 +218,12 @@ impl ApplicationHandler<Wake> for Browser {
             Wake::Islands | Wake::SyncGroup(_) | Wake::IslandResizeRedraw(_) => return,
         }
         let Some(window) = self.window.as_ref() else { return };
+        let woken = matches!(event, Wake::Woken);
+        let covered = self.running.borrow().as_ref().is_some_and(|r| {
+            web_math::web_wake_covered(!self.shared.is_visible(), r.suspended)
+        });
         let mut should_end = false;
         if let Some(r) = &mut *self.running.borrow_mut() {
-            r.full_redraw = true;
             r.shortcuts.drain();
             r.clipboard.receive_core(r.app.rt_mut());
             r.frame_capture.receive_core(r.app.rt_mut());
@@ -239,13 +242,23 @@ impl ApplicationHandler<Wake> for Browser {
                     let _receiving = r.shortcuts.receiving();
                     r.app.drain_updates()
                 };
-                if !had_updates { r.app.rt_mut().invalidate(); }
+                // The app's own wake with nothing queued draws only for what `poll` changed.
+                let mut frame = true;
+                if woken && !had_updates && !covered && r.rests_between_frames() {
+                    frame = r.app.woken_frame();
+                    r.clipboard.flush_core(r.app.rt_mut());
+                } else if !had_updates {
+                    r.app.rt_mut().invalidate();
+                }
+                if frame {
+                    r.full_redraw = true;
+                }
                 if web_math::web_wake_covered(!self.shared.is_visible(), r.suspended) {
                     r.app.covered_wake();
                     r.apply_frame_requests(window);
                     r.clipboard.flush_core(r.app.rt_mut());
                     should_end = r.app.rt_mut().shell_request.take().is_some();
-                } else {
+                } else if frame {
                     window.request_redraw();
                 }
             }
@@ -300,6 +313,13 @@ impl ApplicationHandler<Wake> for Browser {
         crate::cursor::os::make_pending(event_loop);
         // Channels the app serves with `task::serve` get their turn after the handlers that fed them.
         crate::task::pump();
+        let overdue = self.running.try_borrow().ok().and_then(|running| {
+            let r = running.as_ref()?;
+            if web_math::web_wake_covered(!self.shared.is_visible(), r.suspended) { return None; }
+            let rt = r.app.rt();
+            Some(rt.wake_deadline()? <= rt.wall_start?.elapsed().as_secs_f64())
+        });
+        if overdue == Some(true) { self.timer_due(); }
         let mut earliest: Option<(Instant, u64)> = None;
         if let Ok(running) = self.running.try_borrow()
             && let Some(r) = &*running
@@ -308,7 +328,7 @@ impl ApplicationHandler<Wake> for Browser {
             let covered = web_math::web_wake_covered(!self.shared.is_visible(), r.suspended);
             match rt.wake_deadline() {
                 Some(deadline) if !covered && deadline <= rt.wall_start.unwrap().elapsed().as_secs_f64() => {
-                    if let Some(window) = &self.window { window.request_redraw(); }
+                    // Still due: the frame `timer_due` asked for consumes it.
                 }
                 Some(deadline) => {
                     let target = if covered { web_math::web_hidden_timer_target(deadline, rt.polled_at()) } else { deadline };
@@ -341,8 +361,8 @@ impl ApplicationHandler<Wake> for Browser {
             });
             if covered {
                 self.covered_wake(event_loop);
-            } else if let Some(window) = &self.window {
-                window.request_redraw();
+            } else {
+                self.timer_due();
             }
             self.islands.resume_timers();
             if self.islands.should_exit_loop() { event_loop.exit(); }
@@ -370,5 +390,20 @@ impl ApplicationHandler<Wake> for Browser {
         LARGE_VIEWPORT.set(0.0);
         PRIMARY_POINTER.set(PrimaryPointer::Hover);
         page::vacate();
+    }
+}
+
+impl Browser {
+    /// The page's timer is due. While the page rests, `poll` runs alone and a frame is asked
+    /// for only when that left something to draw.
+    fn timer_due(&mut self) {
+        let mut running = self.running.borrow_mut();
+        let (Some(window), Some(r)) = (&self.window, &mut *running) else { return };
+        if r.rests_between_frames() {
+            let frame = r.app.woken_frame();
+            r.clipboard.flush_core(r.app.rt_mut());
+            if !frame { return; }
+        }
+        window.request_redraw();
     }
 }

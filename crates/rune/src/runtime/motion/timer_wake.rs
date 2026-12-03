@@ -543,6 +543,17 @@ impl RuntimeCore {
         }
     }
 
+    /// A wake that is not input, for a host with no loop of its own around `resting_wake`:
+    /// whether it wants a frame. While the window rests, `poll` runs alone and a frame is
+    /// wanted only for what it left to draw; otherwise the frame is wanted as for any wake.
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+    pub(crate) fn woken_frame(&mut self, app: &mut dyn AppDriver) -> bool {
+        let Some(stale) = self.resting_wake(app) else { return true };
+        let frame = stale || self.stale();
+        self.resting_wake_frame(frame);
+        frame
+    }
+
     /// The frame a resting wake asked for won't stand for its poll: the window hid or showed,
     /// or an `AppHandle::wake` asks the next frame to poll. The poll's timers count from it.
     pub(crate) fn cancel_timer_frame(&mut self) {

@@ -101,6 +101,19 @@ fn a_resting_window_s_timer_draws_only_for_a_poll_that_changed_something() {
     assert_eq!(rt.state.polls, polls + 14, "one poll a wake: the frame doesn't poll again");
 }
 
+/// The web host's wakes: an app's waker, and the page's timer.
+#[test]
+fn a_wake_asks_for_a_frame_only_for_a_poll_that_changed_something() {
+    let mut rt = runtime(App::default());
+    let polls = rt.state.polls;
+    assert!(!rt.woken_frame(), "the poll changed nothing");
+    assert_eq!(rt.state.polls, polls + 1, "and it did run");
+    rt.state.change_at = rt.state.polls + 1;
+    assert!(rt.woken_frame(), "the poll changed something");
+    rt.frame(crate::frame::clock::RESUME_STEP);
+    assert!(!rt.woken_frame(), "and the window rests again");
+}
+
 #[test]
 fn a_poll_stepping_every_frame_still_draws_every_frame() {
     let mut rt = runtime(App { step: true, ..App::default() });
