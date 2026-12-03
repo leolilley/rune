@@ -93,6 +93,8 @@ pub(super) trait WebApp {
 }
 
 impl dyn WebApp + '_ {
+    pub(super) fn woken_frame(&mut self) -> bool { self.driver(|rt, app| rt.woken_frame(app)) }
+
     fn driver<R>(&mut self, f: impl FnOnce(&mut RuntimeCore, &mut dyn AppDriver) -> R) -> R {
         let mut f = Some(f);
         let mut out = None;
