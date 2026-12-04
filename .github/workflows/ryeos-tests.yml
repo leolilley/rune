@@ -15,13 +15,15 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig1-dev libasound2-dev libdbus-1-dev pkg-config
-      - run: rustup show active-toolchain || rustup toolchain install
-      - run: cargo test -p rune --lib timer_wake
+      # RyeOS builds Rune on its own pinned toolchain, which can be older than the one this
+      # fork pins: an API newer than it fails here, before a pin move finds it.
+      - run: rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
+      - run: cargo +1.95.0 test -p rune --lib timer_wake
       - if: ${{ !cancelled() }}
-        run: cargo test -p rune --lib copy_html
+        run: cargo +1.95.0 test -p rune --lib copy_html
       - if: ${{ !cancelled() }}
-        run: cargo test -p rune-text --lib system_fonts
+        run: cargo +1.95.0 test -p rune-text --lib system_fonts
       - if: ${{ !cancelled() }}
-        run: rustup target add wasm32-unknown-unknown
+        run: cargo +1.95.0 check -p rune --target wasm32-unknown-unknown --no-default-features --features embedded-fonts,webgl
       - if: ${{ !cancelled() }}
-        run: cargo check -p rune --target wasm32-unknown-unknown --no-default-features --features embedded-fonts,webgl
+        run: cargo +1.95.0 check -p rune --lib

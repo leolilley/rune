@@ -432,7 +432,7 @@ impl RuntimeCore {
             .pointer
             .pos
             .filter(|_| !self.pointer.left())
-            .map_or_default(|(px, py)| self.drag_edges_at(px, py));
+            .map_or_else(Default::default, |(px, py)| self.drag_edges_at(px, py));
         let effects = self.scroll.drag_edge.step(Event::Extent { now: self.clock, edges });
         self.carry_drag_edge_scroll(effects)
     }
